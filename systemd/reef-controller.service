@@ -1,0 +1,16 @@
+[Unit]
+Description=Reef Controller Python Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/home/madreef/reef-controller-py
+ExecStart=/home/madreef/reef-controller-py/venv/bin/python main.py
+Restart=always
+RestartSec=5
+Environment=HOME=/home/madreef
+
+[Install]
+WantedBy=multi-user.target
