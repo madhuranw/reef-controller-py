@@ -172,12 +172,34 @@
                 }
             } catch (e) { console.error("Fan control failed:", e); }
         }
+
         async function toggleMode() {
             try {
                 const resp = await fetch(API + "/api/control/temperature/manual", { method: "POST" });
-                if (resp.ok) { const data = await resp.json(); manualMode = data.manual_override; refreshData(); }
-            } catch (e) { console.error("Mode toggle failed:", e); }
+                if (resp.ok) {
+                    const data = await resp.json();
+                    manualMode = data.manual_override;
+                    const modeText = document.getElementById("tc-mode-text");
+                    const toggleBtn = document.getElementById("tc-toggle-btn");
+                    if (manualMode) {
+                        modeText.textContent = "MANUAL";
+                        modeText.className = "mode-label manual";
+                        toggleBtn.textContent = "Switch to Auto";
+                    } else {
+                        modeText.textContent = "AUTO";
+                        modeText.className = "mode-label auto";
+                        toggleBtn.textContent = "Switch to Manual";
+                    }
+                    const fanMeta = document.getElementById("fan-meta");
+                    fanMeta.textContent = manualMode ? "Manual override - temp control paused" : "Auto temperature control active";
+                } else {
+                    console.error("toggleMode error:", resp.status);
+                }
+            } catch (e) {
+                console.error("Mode toggle exception:", e);
+            }
         }
+
         document.getElementById("fan-slider").addEventListener("input", function() {
             if (manualMode) { setFanDuty(parseInt(this.value)); }
         });
