@@ -94,7 +94,7 @@ def main():
     # ── Initialize logger ────────────────────────────────────────
     from storage.logger import DataLogger
 
-    log_conf = config.get_section("logging", {})
+    log_conf = config.get_section("logging")
     db_path = log_conf.get("database", "data/reef.db")
     log_interval = log_conf.get("log_interval_seconds", 10)
     retention_days = log_conf.get("retention_days", 90)
