@@ -125,7 +125,7 @@ def main():
     # ── Initialize temperature controller ────────────────────────
     temp_controller = None
     temp_conf = config.get_section("sensor").get("temperature", {})
-    control_conf = config.get_section("temperature_control", {})
+    control_conf = config.get_section("temperature_control")
     if not args.no_control and temp_conf.get("enabled", False) and "fan" in actuators:
         from controllers.temperature import TemperatureController
 
