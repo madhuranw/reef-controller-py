@@ -4,7 +4,7 @@ import logging
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Body
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -144,8 +144,9 @@ async def sensors():
 
 
 @app.post("/api/control/fan/duty")
-async def set_fan_duty(duty: int):
+async def set_fan_duty(body: dict = Body(default=None)):
     """Set the cooling fan duty cycle (0-100%)."""
+    duty = body.get("duty", 0) if body else 0
     actuators = _controller_state.get("actuators", {})
     fan = actuators.get("fan")
     if fan is None:
