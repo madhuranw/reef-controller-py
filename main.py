@@ -28,6 +28,7 @@ def main():
     parser.add_argument("--validate", action="store_true", help="Validate config and exit")
     parser.add_argument("--version", action="store_true", help="Show version and exit")
     parser.add_argument("--no-dashboard", action="store_true", help="Start without web server")
+    parser.add_argument("--no-control", action="store_true", help="Skip temperature control loop")
     parser.add_argument("--mock", action="store_true", help="Use mock sensors/actuators (local testing)")
     args = parser.parse_args()
 
@@ -121,6 +122,39 @@ def main():
     else:
         logger.info("Fan disabled in config")
 
+    # ── Initialize temperature controller ────────────────────────
+    temp_controller = None
+    temp_conf = config.get_section("sensor").get("temperature", {})
+    control_conf = config.get_section("temperature_control", {})
+    if not args.no_control and temp_conf.get("enabled", False) and "fan" in actuators:
+        from controllers.temperature import TemperatureController
+
+        temp_sensor = sensors.get("temperature")
+        if temp_sensor is not None:
+            temp_controller = TemperatureController(
+                fan=actuators["fan"],
+                temp_sensor=temp_sensor,
+                min_temp=control_conf.get("min_temp", temp_conf.get("min_temp", 23.0)),
+                target_temp=control_conf.get("target_temp", temp_conf.get("target_temp", 27.0)),
+                max_temp=control_conf.get("max_temp", temp_conf.get("max_temp", 30.0)),
+                min_speed=fan_conf.get("min_speed", 20),
+                max_speed=fan_conf.get("max_speed", 100),
+                interval=control_conf.get("interval_seconds", 10),
+                data_logger=data_logger,
+            )
+            temp_controller.start()
+            logger.info(
+                f"Temp controller started: "
+                f"auto {temp_controller.min_temp}-{temp_controller.target_temp}°C (min fan), "
+                f"{temp_controller.max_temp}°C (full fan)"
+            )
+        else:
+            logger.warning("No temperature sensor available for controller")
+    elif args.no_control:
+        logger.info("Temperature control skipped (--no-control)")
+    else:
+        logger.info("Temp controller skipped: no temperature sensor or fan")
+
     # ── Start dashboard / API ────────────────────────────────────
     if not args.no_dashboard:
         port = config.get("dashboard.port", 8080)
@@ -131,12 +165,20 @@ def main():
             "sensors": sensors,
             "actuators": actuators,
             "logger": data_logger,
+            "temp_controller": temp_controller,
         })
 
         logger.info(f"Dashboard will be available at http://<Pi_IP>:{port}")
         logger.info(f"API: http://<Pi_IP>:{port}/api/health, /api/sensors, /api/control/fan/duty")
 
         import uvicorn
+
+        # Graceful shutdown: stop temp controller on exit
+        import atexit
+
+        if temp_controller:
+            atexit.register(temp_controller.stop)
+
         uvicorn.run(app, host=host, port=port, log_level="info")
     else:
         logger.info("Dashboard disabled — running headless")

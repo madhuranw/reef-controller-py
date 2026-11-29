@@ -24,6 +24,7 @@ _controller_state = {
     "sensors": {},
     "actuators": {},
     "logger": None,
+    "temp_controller": None,
 }
 
 
@@ -221,3 +222,35 @@ async def get_stats(location: str = ""):
     loc = location if location else None
     stats = logger_obj.get_stats(location=loc)
     return stats
+
+
+@app.get("/api/control/temperature")
+async def get_temperature_control():
+    """Get temperature controller status (mode, current temp, target)."""
+    tc = _controller_state.get("temp_controller")
+    if tc is None:
+        return JSONResponse(status_code=503, content={"error": "Temp controller not initialized"})
+    return {
+        "mode": tc.mode,
+        "current_temp_c": tc.current_temp,
+        "current_duty": tc.current_duty,
+        "manual_override": tc.manual_override,
+    }
+
+
+@app.post("/api/control/temperature/manual")
+async def toggle_temperature_manual():
+    """Toggle temperature controller between auto and manual mode."""
+    tc = _controller_state.get("temp_controller")
+    if tc is None:
+        return JSONResponse(status_code=503, content={"error": "Temp controller not initialized"})
+    # Toggle: if currently auto → manual, if manual → auto
+    new_mode = not tc.manual_override
+    tc.set_manual_override(new_mode)
+    return {"mode": "manual" if new_mode else "auto", "manual_override": new_mode}
+
+
+@app.get("/api/control/fan/duty")
+async def get_fan_duty():
+    """Get current fan duty cycle (GET request for dashboard polling)."""
+    return _get_fan_state()

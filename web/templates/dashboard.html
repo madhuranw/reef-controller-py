@@ -14,122 +14,174 @@
         }
         .header {
             background: #1a2744;
-            padding: 20px 30px;
+            padding: 16px 24px;
             display: flex;
             justify-content: space-between;
             align-items: center;
             border-bottom: 2px solid #2a4a7f;
         }
-        .header h1 { font-size: 1.5rem; color: #4fc3f7; }
-        .status { font-size: 0.85rem; color: #81c784; }
-        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
-        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; margin-bottom: 30px; }
-        .card {
-            background: #1a2744;
-            border-radius: 12px;
-            padding: 24px;
-            border: 1px solid #2a4a7f;
-        }
-        .card h2 { font-size: 1rem; color: #90caf9; margin-bottom: 16px; text-transform: uppercase; letter-spacing: 1px; }
-        .card .value { font-size: 2.5rem; font-weight: bold; color: #4fc3f7; }
-        .card .unit { font-size: 1rem; color: #81c784; }
-        .card .label { font-size: 0.85rem; color: #90a4ae; margin-top: 8px; }
-        .controls { display: flex; gap: 10px; margin-top: 16px; }
-        .btn {
-            padding: 8px 16px;
-            border: none;
-            border-radius: 6px;
-            cursor: pointer;
-            font-size: 0.85rem;
-            font-weight: 600;
-            transition: background 0.2s;
-        }
+        .header h1 { font-size: 1.3rem; color: #4fc3f7; }
+        .status { font-size: 0.85rem; padding: 4px 12px; border-radius: 20px; }
+        .status.online { background: #1b5e20; color: #a5d6a7; }
+        .status.offline { background: #b71c1c; color: #ef9a9a; }
+        .container { max-width: 1100px; margin: 0 auto; padding: 20px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 20px; }
+        .card { background: #1a2744; border-radius: 12px; padding: 20px; border: 1px solid #2a4a7f; }
+        .card h2 { font-size: 0.85rem; color: #90caf9; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; }
+        .card .value { font-size: 2.8rem; font-weight: bold; color: #4fc3f7; }
+        .card .unit { font-size: 0.9rem; color: #81c784; margin-top: 2px; }
+        .card .label { font-size: 0.8rem; color: #90a4ae; margin-top: 6px; }
+        .card .meta { font-size: 0.75rem; color: #607d8b; margin-top: 10px; }
+        .range-bar { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 12px; background: #0d1b36; border-radius: 8px; }
+        .range-bar .marker { font-size: 0.7rem; color: #607d8b; min-width: 36px; }
+        .range-bar .bar { flex: 1; height: 8px; background: #2a4a7f; border-radius: 4px; position: relative; }
+        .range-bar .bar .fill { position: absolute; top: 0; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #4fc3f7, #ff9800, #f44336); }
+        .slider { width: 100%; margin: 12px 0 8px; accent-color: #2196f3; }
+        .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+        .btn { padding: 8px 14px; border: none; border-radius: 6px; cursor: pointer; font-size: 0.8rem; font-weight: 600; transition: background 0.2s; }
         .btn-primary { background: #2196f3; color: white; }
         .btn-primary:hover { background: #1976d2; }
         .btn-danger { background: #f44336; color: white; }
         .btn-danger:hover { background: #d32f2f; }
-        .slider { width: 100%; margin-top: 10px; }
-        .timestamp { font-size: 0.75rem; color: #607d8b; margin-top: 12px; }
-        #refresh-btn {
-            position: fixed;
-            bottom: 20px;
-            right: 20px;
-            padding: 12px 24px;
-            background: #2196f3;
-            color: white;
-            border: none;
-            border-radius: 8px;
-            cursor: pointer;
-            font-weight: 600;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-        }
+        .btn-ghost { background: #2a4a7f; color: #90caf9; }
+        .btn-ghost:hover { background: #3a5a8f; }
+        .mode-toggle { display: flex; align-items: center; gap: 10px; margin: 12px 0; padding: 10px 14px; background: #0d1b36; border-radius: 8px; }
+        .mode-toggle .mode-label { font-size: 0.85rem; font-weight: 600; }
+        .mode-toggle .mode-label.auto { color: #4fc3f7; }
+        .mode-toggle .mode-label.manual { color: #ff9800; }
+        #refresh-btn { position: fixed; bottom: 16px; right: 16px; padding: 10px 20px; background: #2196f3; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; box-shadow: 0 4px 12px rgba(0,0,0,0.3); font-size: 0.85rem; }
     </style>
 </head>
 <body>
     <div class="header">
-        <h1>&#x1F420; Reef Controller</h1>
-        <span class="status" id="status-indicator">&#x2705; Online</span>
+        <h1>Reef Controller</h1>
+        <span class="status online" id="status-indicator">Online</span>
     </div>
     <div class="container">
         <div class="grid">
             <div class="card">
-                <h2>Temperature</h2>
+                <h2>Tank Temperature</h2>
                 <div class="value" id="temp-value">--</div>
-                <div class="unit">degrees Celsius</div>
-                <div class="label">Target range: 23-27&#176;C</div>
-                <div class="timestamp" id="temp-time">Waiting for data...</div>
+                <div class="unit">C</div>
+                <div class="range-bar">
+                    <span class="marker">23</span>
+                    <div class="bar"><div class="fill" id="range-fill" style="left:0;width:0%"></div></div>
+                    <span class="marker">30</span>
+                </div>
+                <div class="label">Target: 23-27C, Fan on at 27C</div>
+                <div class="meta" id="temp-time">Waiting for data...</div>
             </div>
             <div class="card">
                 <h2>Cooling Fan</h2>
                 <div class="value" id="fan-value">--</div>
-                <div class="unit">percent duty cycle</div>
-                <input type="range" class="slider" id="fan-slider" min="0" max="100" value="0" disabled>
-                <div class="controls">
-                    <button class="btn btn-primary" onclick="setFanDuty(50)">50%</button>
+                <div class="unit">% duty cycle</div>
+                <input type="range" class="slider" id="fan-slider" min="0" max="100" value="0">
+                <div class="btn-row">
+                    <button class="btn btn-ghost" onclick="setFanDuty(20)">20%</button>
+                    <button class="btn btn-ghost" onclick="setFanDuty(50)">50%</button>
+                    <button class="btn btn-ghost" onclick="setFanDuty(80)">80%</button>
                     <button class="btn btn-primary" onclick="setFanDuty(100)">100%</button>
                     <button class="btn btn-danger" onclick="setFanDuty(0)">Off</button>
                 </div>
+                <div class="meta" id="fan-meta">Manual control</div>
+            </div>
+            <div class="card">
+                <h2>Temp Control</h2>
+                <div id="tc-mode" class="mode-toggle">
+                    <span class="mode-label auto" id="tc-mode-text">AUTO</span>
+                    <button class="btn btn-ghost" id="tc-toggle-btn" onclick="toggleMode()">Switch to Manual</button>
+                </div>
+                <div class="label" id="tc-status">Controller running</div>
+                <div class="label" id="tc-duty">Current duty: --</div>
+                <div class="meta" id="tc-info">Auto-adjusts fan based on tank temp</div>
             </div>
             <div class="card">
                 <h2>System</h2>
-                <div class="label">Pi CPU Temp: <span id="cpu-temp">--</span>&#176;C</div>
-                <div class="label" style="margin-top:8px">Uptime: <span id="uptime">--</span></div>
+                <div class="label">Pi CPU: <span id="cpu-temp">--</span>C</div>
+                <div class="label" style="margin-top:8px">Mem: <span id="mem">--</span>%</div>
+                <div class="label" style="margin-top:8px">Disk: <span id="disk">--</span>%</div>
                 <div class="label" style="margin-top:8px">Version: 0.1.0</div>
             </div>
         </div>
     </div>
-    <button id="refresh-btn" onclick="refreshData()">&#x1F504; Refresh</button>
+    <button id="refresh-btn" onclick="refreshData()">Refresh</button>
     <script>
         const API = window.location.origin;
+        let manualMode = false;
         async function refreshData() {
             try {
-                const [sensors, status] = await Promise.all([
+                const [sensors, status, tc, fan] = await Promise.all([
                     fetch(API + "/api/sensors").then(r => r.json()),
                     fetch(API + "/api/status").then(r => r.json()),
+                    fetch(API + "/api/control/temperature").catch(() => null),
+                    fetch(API + "/api/control/fan/duty").catch(() => null),
                 ]);
                 if (sensors?.temperature !== undefined) {
-                    document.getElementById('temp-value').textContent = sensors.temperature.toFixed(1);
-                    document.getElementById('temp-time').textContent = 'Updated: ' + new Date().toLocaleTimeString();
+                    const temp = sensors.temperature;
+                    document.getElementById("temp-value").textContent = temp.toFixed(1);
+                    document.getElementById("temp-time").textContent = "Updated: " + new Date().toLocaleTimeString();
+                    const fill = document.getElementById("range-fill");
+                    const pct = Math.min(100, Math.max(0, ((temp - 23) / 7) * 100));
+                    fill.style.left = "0%";
+                    fill.style.width = pct + "%";
                 }
-                if (status?.cpu_temp_c !== undefined) {
-                    document.getElementById('cpu-temp').textContent = status.cpu_temp_c.toFixed(1);
+                if (fan) {
+                    document.getElementById("fan-value").textContent = fan.duty_cycle != null ? fan.duty_cycle : "--";
+                    document.getElementById("fan-slider").value = fan.duty_cycle || 0;
+                    if (manualMode) { document.getElementById("fan-meta").textContent = "Manual control active"; }
                 }
-                document.getElementById('status-indicator').textContent = '\u2705 Online';
+                if (tc) {
+                    manualMode = tc.manual_override;
+                    const modeText = document.getElementById("tc-mode-text");
+                    const toggleBtn = document.getElementById("tc-toggle-btn");
+                    if (manualMode) {
+                        modeText.textContent = "MANUAL";
+                        modeText.className = "mode-label manual";
+                        toggleBtn.textContent = "Switch to Auto";
+                        document.getElementById("fan-meta").textContent = "Manual override - temp control paused";
+                    } else {
+                        modeText.textContent = "AUTO";
+                        modeText.className = "mode-label auto";
+                        toggleBtn.textContent = "Switch to Manual";
+                        document.getElementById("fan-meta").textContent = "Auto temperature control active";
+                    }
+                    document.getElementById("tc-duty").textContent = "Current duty: " + (tc.current_duty != null ? tc.current_duty : "--") + "%";
+                    document.getElementById("tc-status").textContent = "Controller running";
+                }
+                if (status) {
+                    if (status.cpu_temp_c != null && status.cpu_temp_c !== undefined) { document.getElementById("cpu-temp").textContent = status.cpu_temp_c.toFixed(1); }
+                    document.getElementById("mem").textContent = status.memory_percent;
+                    document.getElementById("disk").textContent = status.disk_percent;
+                }
+                document.getElementById("status-indicator").textContent = "Online";
+                document.getElementById("status-indicator").className = "status online";
             } catch (e) {
-                document.getElementById('status-indicator').textContent = '\u26a0\uFE0F Offline';
+                document.getElementById("status-indicator").textContent = "Offline";
+                document.getElementById("status-indicator").className = "status offline";
             }
         }
         async function setFanDuty(duty) {
             try {
-                await fetch(API + "/api/control/fan/duty", {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({duty}),
+                const resp = await fetch(API + "/api/control/fan/duty", {
+                    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({duty}),
                 });
-                document.getElementById('fan-value').textContent = duty;
-            } catch (e) { console.error('Fan control failed:', e); }
+                if (resp.ok) {
+                    document.getElementById("fan-value").textContent = duty;
+                    document.getElementById("fan-slider").value = duty;
+                    if (!manualMode) { document.getElementById("fan-meta").textContent = "Manual override - auto paused"; }
+                }
+            } catch (e) { console.error("Fan control failed:", e); }
         }
-        setInterval(refreshData, 60000);
+        async function toggleMode() {
+            try {
+                const resp = await fetch(API + "/api/control/temperature/manual", { method: "POST" });
+                if (resp.ok) { const data = await resp.json(); manualMode = data.manual_override; refreshData(); }
+            } catch (e) { console.error("Mode toggle failed:", e); }
+        }
+        document.getElementById("fan-slider").addEventListener("input", function() {
+            if (manualMode) { setFanDuty(parseInt(this.value)); }
+        });
+        setInterval(refreshData, 5000);
         refreshData();
     </script>
 </body>
