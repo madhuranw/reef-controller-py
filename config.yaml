@@ -1,0 +1,82 @@
+# Reef Controller Configuration
+
+sensor:
+  temperature:
+    name: ds18b20
+    location: "tank"
+    enabled: true
+    pin: "gpio4"
+    interval_seconds: 5
+  humidity:
+    name: dht11
+    location: "enclosure"
+    enabled: false  # Sensor damaged — replace with DHT22
+    pin: "gpio17"
+    interval_seconds: 10
+
+actuator:
+  fan:
+    name: pwm_fan
+    pin: "gpio18"
+    enabled: true
+    min_speed: 20
+    max_speed: 100
+  pump1:
+    name: dosing_pump
+    pin: "gpio19"
+    enabled: true
+  pump2:
+    name: dosing_pump
+    pin: "gpio20"
+    enabled: false
+
+  heater:
+    name: smart_plug
+    device_id: "heater_1"
+    enabled: true
+  refugium_light:
+    name: smart_plug
+    device_id: "refugium_1"
+    enabled: true
+
+alert:
+  email:
+    enabled: false
+    smtp_host: "smtp.gmail.com"
+    smtp_port: 587
+    username: ""
+    password: ""
+    from: ""
+    to: ""
+  telegram:
+    enabled: false
+    bot_token: ""
+    chat_id: ""
+  buzzer:
+    enabled: true
+    pin: "gpio27"
+
+dashboard:
+  host: "0.0.0.0"
+  port: 8080
+  refresh_seconds: 5
+
+logging:
+  level: "INFO"
+  database: "data/reef.db"
+  log_interval_seconds: 10
+  retention_days: 90
+
+schedule:
+  dosing:
+    pump1:
+      enabled: false
+      times: ["06:00", "18:00"]
+      duration_seconds: 5
+    pump2:
+      enabled: false
+      times: ["06:00", "18:00"]
+      duration_seconds: 3
+  light:
+    on: "08:00"
+    off: "20:00"
