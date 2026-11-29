@@ -145,8 +145,9 @@ def main():
             temp_controller.start()
             logger.info(
                 f"Temp controller started: "
-                f"auto {temp_controller.min_temp}-{temp_controller.target_temp}°C (min fan), "
-                f"{temp_controller.max_temp}°C (full fan)"
+                f"min_temp={control_conf.get('min_temp', 23.0)}, "
+                f"target_temp={control_conf.get('target_temp', 27.0)}, "
+                f"max_temp={control_conf.get('max_temp', 30.0)}°C"
             )
         else:
             logger.warning("No temperature sensor available for controller")
