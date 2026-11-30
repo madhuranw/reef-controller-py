@@ -1,7 +1,7 @@
 """Software PWM fan driver — controls a 12V cooling fan via GPIO18.
 
-Uses pigpio library for hardware-accelerated software PWM generation.
-pigpio runs as a background daemon and handles PWM timing precisely.
+Uses a background thread that toggles GPIO18 via sysfs for software PWM.
+No external daemon required.
 
 Hardware:
   - GPIO18 (physical pin 12 on 40-pin header)
@@ -10,12 +10,9 @@ Hardware:
 """
 
 import logging
+import os
+import threading
 import time
-
-try:
-    import pigpio
-except ImportError:
-    pigpio = None
 
 from actuators.base import ActuatorError
 
@@ -23,21 +20,47 @@ logger = logging.getLogger(__name__)
 
 # GPIO configuration
 GPIO_PIN = 18  # BCM numbering — GPIO18 = pin 12
+GPIO_PATH = f"/sys/class/gpio/gpio{GPIO_PIN}"
 PWM_FREQ_HZ = 50
 MIN_DUTY_CYCLE = 0.0
 MAX_DUTY_CYCLE = 100.0
 MIN_DUTY = 20.0  # Minimum speed to keep fan spinning
 
 
+def _export_gpio(pin: int) -> bool:
+    """Export a GPIO pin via sysfs."""
+    try:
+        with open("/sys/class/gpio/export", "w") as f:
+            f.write(str(pin))
+        # Wait for the sysfs entry to appear
+        for _ in range(50):
+            if os.path.exists(f"/sys/class/gpio/gpio{pin}"):
+                return True
+            time.sleep(0.02)
+    except Exception as e:
+        logger.debug(f"GPIO {pin} export failed: {e}")
+    return False
+
+
+def _unexport_gpio(pin: int):
+    """Unexport a GPIO pin via sysfs."""
+    try:
+        with open("/sys/class/gpio/unexport", "w") as f:
+            f.write(str(pin))
+    except Exception:
+        pass
+
+
 class SoftwarePWM:
-    """Software PWM using pigpio daemon."""
+    """Software PWM using a background thread and sysfs GPIO."""
 
     def __init__(self, pin: int = GPIO_PIN, frequency_hz: int = PWM_FREQ_HZ):
         self._pin = pin
         self._frequency_hz = frequency_hz
-        self._pigpio_range = 1024  # pigpio duty range (0-1024)
+        self._period_us = int(1_000_000 / frequency_hz)  # period in microseconds
         self._duty_percent = 0.0
-        self._pi = None
+        self._running = False
+        self._thread = None
 
     @property
     def duty_cycle(self) -> float:
@@ -48,32 +71,56 @@ class SoftwarePWM:
         return self._duty_percent > 0
 
     def initialize(self) -> bool:
-        """Connect to pigpio daemon and configure GPIO."""
-        if pigpio is None:
-            logger.error("pigpio library not installed")
+        """Export GPIO18 as output and start PWM thread."""
+        if not _export_gpio(self._pin):
+            logger.error(f"Failed to export GPIO{self._pin}")
             return False
         try:
-            self._pi = pigpio.pi()
-            if not self._pi.connected:
-                logger.error("Failed to connect to pigpio daemon")
-                return False
-            # Configure GPIO18 as PWM output
-            self._pi.set_PWM_frequency(self._pin, self._frequency_hz)
-            self._pi.set_PWM_range(self._pin, self._pigpio_range)
-            self._pi.set_PWM_dutycycle(self._pin, 0)  # Start off
+            # Set direction to output
+            with open(f"{GPIO_PATH}/direction", "w") as f:
+                f.write("out")
+            # Set initial value to low
+            with open(f"{GPIO_PATH}/value", "w") as f:
+                f.write("0")
+            self._running = True
+            self._thread = threading.Thread(
+                target=self._pwm_loop, daemon=True, name="pwm-fan"
+            )
+            self._thread.start()
             logger.info(
-                f"pigpio PWM initialized: GPIO{self._pin}, "
-                f"freq={self._frequency_hz}Hz, range={self._pigpio_range}"
+                f"Software PWM initialized: GPIO{self._pin}, "
+                f"freq={self._frequency_hz}Hz"
             )
             return True
         except Exception as e:
-            logger.error(f"Failed to initialize pigpio PWM: {e}")
+            self._running = False
+            logger.error(f"Failed to initialize software PWM: {e}")
+            _unexport_gpio(self._pin)
             return False
+
+    def _pwm_loop(self):
+        """Background thread that toggles GPIO for PWM."""
+        while self._running:
+            # Calculate high time in microseconds
+            high_us = max(int(self._period_us * self._duty_percent / 100.0), 5)
+            low_us = max(self._period_us - high_us, 5)
+
+            try:
+                # Set HIGH
+                with open(f"{GPIO_PATH}/value", "w") as f:
+                    f.write("1")
+                time.sleep(high_us / 1_000_000.0)
+                # Set LOW
+                with open(f"{GPIO_PATH}/value", "w") as f:
+                    f.write("0")
+                time.sleep(low_us / 1_000_000.0)
+            except Exception:
+                break
 
     def set_duty_cycle(self, duty: float) -> bool:
         """Set the fan duty cycle percentage (0-100)."""
-        if self._pi is None or not self._pi.connected:
-            raise ActuatorError("pigpio not connected")
+        if not self._running:
+            raise ActuatorError("PWM not initialized")
 
         duty = float(duty)
         if duty < 0:
@@ -85,9 +132,6 @@ class SoftwarePWM:
         if duty > 0 and duty < MIN_DUTY:
             duty = MIN_DUTY
 
-        # Convert percentage to pigpio range (0-1024)
-        pigpio_duty = int(duty / 100.0 * self._pigpio_range)
-        self._pi.set_PWM_dutycycle(self._pin, pigpio_duty)
         self._duty_percent = duty
         return True
 
@@ -101,17 +145,21 @@ class SoftwarePWM:
         return self.set_duty_cycle(0.0)
 
     def close(self):
-        """Stop PWM and disconnect."""
-        if self._pi and self._pi.connected:
-            try:
-                self._pi.set_PWM_dutycycle(self._pin, 0)
-                self._pi.stop()
-            except Exception:
-                pass
+        """Stop PWM and release GPIO."""
+        self._running = False
+        if self._thread:
+            self._thread.join(timeout=1.0)
+        # Ensure GPIO is low
+        try:
+            with open(f"{GPIO_PATH}/value", "w") as f:
+                f.write("0")
+            _unexport_gpio(self._pin)
+        except Exception:
+            pass
 
 
 class PwmFan:
-    """Controls a 12V cooling fan via pigpio software PWM on GPIO18."""
+    """Controls a 12V cooling fan via software PWM on GPIO18."""
 
     def __init__(self, frequency_hz: int = PWM_FREQ_HZ,
                  min_duty: float = MIN_DUTY,
@@ -135,7 +183,7 @@ class PwmFan:
         return self._duty_cycle > 0
 
     def initialize(self) -> bool:
-        """Initialize the pigpio PWM."""
+        """Initialize the software PWM."""
         try:
             ok = self._pwm.initialize()
             if ok:
@@ -143,7 +191,7 @@ class PwmFan:
                 logger.info(
                     f"Fan initialized: GPIO{GPIO_PIN}, "
                     f"freq={self._frequency_hz}Hz, "
-                    f"min={self._min_duty}%, max={self._max_duty}%, mode=pigpio"
+                    f"min={self._min_duty}%, max={self._max_duty}%, mode=software"
                 )
             return ok
         except ActuatorError as e:
@@ -191,5 +239,5 @@ class PwmFan:
     def __repr__(self) -> str:
         return (
             f"PwmFan(pin={GPIO_PIN}, duty={self._duty_cycle}%, "
-            f"mode=pigpio)"
+            f"mode=software)"
         )
