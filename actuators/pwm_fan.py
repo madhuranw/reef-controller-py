@@ -71,12 +71,22 @@ class HardwarePWM:
                 logger.error(f"PWM channel {self._channel} not found at {pwm_path}")
                 return False
 
+            # Channel exists (either newly exported or already present)
+            self._exported = True
+
             # Configure period (50Hz = 20000000ns)
-            with open(f"{pwm_path}/period", "w") as f:
-                f.write(str(self._period_ns))
+            try:
+                with open(f"{pwm_path}/period", "w") as f:
+                    f.write(str(self._period_ns))
+            except Exception:
+                pass  # Period may already be set
 
             # Set initial duty cycle to 0
-            self.set_duty_cycle(0.0)
+            try:
+                with open(f"{pwm_path}/duty_cycle", "w") as f:
+                    f.write("0")
+            except Exception:
+                pass
 
             # Enable the channel
             with open(f"{pwm_path}/enable", "w") as f:
