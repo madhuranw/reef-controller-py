@@ -92,7 +92,6 @@ class HardwarePWM:
             with open(f"{pwm_path}/enable", "w") as f:
                 f.write("1")
 
-            self._exported = True
             logger.info(
                 f"Hardware PWM initialized: GPIO{GPIO_PIN}, "
                 f"chip=pwmchip{self._channel}, freq={self._freq_hz}Hz"
@@ -149,19 +148,61 @@ class HardwarePWM:
                 pass
 
 
+class MockPWM:
+    """Mock PWM for non-Pi platforms (no real hardware)."""
+
+    def __init__(self):
+        self._duty_percent = 0.0
+
+    @property
+    def duty_cycle(self) -> float:
+        return self._duty_percent
+
+    @property
+    def is_on(self) -> bool:
+        return self._duty_percent > 0
+
+    def initialize(self) -> bool:
+        logger.info("Mock PWM initialized (no hardware)")
+        return True
+
+    def set_duty_cycle(self, duty: float) -> bool:
+        duty = float(duty)
+        duty = max(0.0, min(100.0, duty))
+        if duty > 0 and duty < MIN_DUTY:
+            duty = MIN_DUTY
+        self._duty_percent = duty
+        return True
+
+    def turn_on(self, duty: float = None) -> bool:
+        target = duty if duty is not None else MAX_DUTY_CYCLE
+        return self.set_duty_cycle(target)
+
+    def turn_off(self) -> bool:
+        return self.set_duty_cycle(0.0)
+
+    def close(self):
+        pass
+
+
 class PwmFan:
     """Controls a 12V cooling fan via hardware PWM on GPIO18."""
 
     def __init__(self, frequency_hz: int = PWM_FREQ_HZ,
                  min_duty: float = MIN_DUTY,
-                 max_duty: float = MAX_DUTY_CYCLE):
+                 max_duty: float = MAX_DUTY_CYCLE,
+                 use_mock: bool = False):
         self._frequency_hz = frequency_hz
         self._min_duty = min_duty
         self._max_duty = max_duty
-        self._pwm = HardwarePWM(
-            channel=PWM_CHANNEL,
-            frequency_hz=frequency_hz,
-        )
+        self._use_mock = use_mock
+        if use_mock:
+            self._pwm = MockPWM()
+        else:
+            self._pwm = HardwarePWM(
+                channel=PWM_CHANNEL,
+                frequency_hz=frequency_hz,
+            )
         self._duty_cycle = 0.0
         self._initialized = False
 
@@ -174,16 +215,17 @@ class PwmFan:
         return self._duty_cycle > 0
 
     def initialize(self) -> bool:
-        """Initialize the hardware PWM."""
+        """Initialize the PWM (hardware or mock)."""
         try:
             ok = self._pwm.initialize()
             if ok:
                 self._initialized = True
+                mode = "mock" if self._use_mock else "hardware"
                 logger.info(
                     f"Fan initialized: GPIO{GPIO_PIN}, "
                     f"freq={self._frequency_hz}Hz, "
                     f"min={self._min_duty}%, max={self._max_duty}%, "
-                    f"mode=hardware"
+                    f"mode={mode}"
                 )
             return ok
         except ActuatorError as e:
