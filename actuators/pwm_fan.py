@@ -1,66 +1,46 @@
-"""Software PWM fan driver — controls a 12V cooling fan via GPIO18.
+"""Hardware PWM fan driver — controls a 12V cooling fan via GPIO18.
 
-Uses a background thread that toggles GPIO18 via sysfs for software PWM.
-No external daemon required.
+Uses the Linux sysfs PWM interface (/sys/class/pwm/pwmchip0/pwm0)
+which maps GPIO18 (physical pin 12) on Raspberry Pi 4.
+
+Requires root/sudo access to /sys/class/pwm.
 
 Hardware:
   - GPIO18 (physical pin 12 on 40-pin header)
+  - Hardware PWM via pwmchip0/pwm0
   - Frequency: 50 Hz PWM
   - Duty cycle: 0-100%
 """
 
 import logging
 import os
-import threading
 import time
 
 from actuators.base import ActuatorError
 
 logger = logging.getLogger(__name__)
 
-# GPIO configuration
+# GPIO/PWM configuration
 GPIO_PIN = 18  # BCM numbering — GPIO18 = pin 12
-GPIO_PATH = f"/sys/class/gpio/gpio{GPIO_PIN}"
+PWM_CHIP = "/sys/class/pwm/pwmchip0"
+PWM_CHANNEL = 0  # pwm0 maps to GPIO18
 PWM_FREQ_HZ = 50
 MIN_DUTY_CYCLE = 0.0
 MAX_DUTY_CYCLE = 100.0
 MIN_DUTY = 20.0  # Minimum speed to keep fan spinning
 
 
-def _export_gpio(pin: int) -> bool:
-    """Export a GPIO pin via sysfs."""
-    try:
-        with open("/sys/class/gpio/export", "w") as f:
-            f.write(str(pin))
-        # Wait for the sysfs entry to appear
-        for _ in range(50):
-            if os.path.exists(f"/sys/class/gpio/gpio{pin}"):
-                return True
-            time.sleep(0.02)
-    except Exception as e:
-        logger.debug(f"GPIO {pin} export failed: {e}")
-    return False
+class HardwarePWM:
+    """PWM via Linux sysfs /sys/class/pwm interface."""
 
-
-def _unexport_gpio(pin: int):
-    """Unexport a GPIO pin via sysfs."""
-    try:
-        with open("/sys/class/gpio/unexport", "w") as f:
-            f.write(str(pin))
-    except Exception:
-        pass
-
-
-class SoftwarePWM:
-    """Software PWM using a background thread and sysfs GPIO."""
-
-    def __init__(self, pin: int = GPIO_PIN, frequency_hz: int = PWM_FREQ_HZ):
-        self._pin = pin
-        self._frequency_hz = frequency_hz
-        self._period_us = int(1_000_000 / frequency_hz)  # period in microseconds
+    def __init__(self, chip_path: str = PWM_CHIP, channel: int = PWM_CHANNEL,
+                 frequency_hz: int = PWM_FREQ_HZ):
+        self._chip_path = chip_path
+        self._channel = channel
+        self._freq_hz = frequency_hz
+        self._period_ns = int(1_000_000_000 / frequency_hz)  # period in ns
         self._duty_percent = 0.0
-        self._running = False
-        self._thread = None
+        self._exported = False
 
     @property
     def duty_cycle(self) -> float:
@@ -71,55 +51,50 @@ class SoftwarePWM:
         return self._duty_percent > 0
 
     def initialize(self) -> bool:
-        """Export GPIO18 as output and start PWM thread."""
-        if not _export_gpio(self._pin):
-            logger.error(f"Failed to export GPIO{self._pin}")
-            return False
+        """Export PWM channel and configure GPIO18 for PWM."""
         try:
-            # Set direction to output
-            with open(f"{GPIO_PATH}/direction", "w") as f:
-                f.write("out")
-            # Set initial value to low
-            with open(f"{GPIO_PATH}/value", "w") as f:
-                f.write("0")
-            self._running = True
-            self._thread = threading.Thread(
-                target=self._pwm_loop, daemon=True, name="pwm-fan"
-            )
-            self._thread.start()
+            # Check if channel is already exported
+            pwm_path = f"{self._chip_path}/pwm{self._channel}"
+            if not os.path.exists(pwm_path):
+                # Export the channel
+                export_path = f"{self._chip_path}/export"
+                if os.path.exists(export_path):
+                    with open(export_path, "w") as f:
+                        f.write(str(self._channel))
+                    # Wait for channel to appear
+                    for _ in range(50):
+                        if os.path.exists(pwm_path):
+                            break
+                        time.sleep(0.02)
+
+            if not os.path.exists(pwm_path):
+                logger.error(f"PWM channel {self._channel} not found at {pwm_path}")
+                return False
+
+            # Configure period (50Hz = 20000000ns)
+            with open(f"{pwm_path}/period", "w") as f:
+                f.write(str(self._period_ns))
+
+            # Set initial duty cycle to 0
+            self.set_duty_cycle(0.0)
+
+            # Enable the channel
+            with open(f"{pwm_path}/enable", "w") as f:
+                f.write("1")
+
+            self._exported = True
             logger.info(
-                f"Software PWM initialized: GPIO{self._pin}, "
-                f"freq={self._frequency_hz}Hz"
+                f"Hardware PWM initialized: GPIO{GPIO_PIN}, "
+                f"chip=pwmchip{self._channel}, freq={self._freq_hz}Hz"
             )
             return True
         except Exception as e:
-            self._running = False
-            logger.error(f"Failed to initialize software PWM: {e}")
-            _unexport_gpio(self._pin)
+            logger.error(f"Failed to initialize hardware PWM: {e}")
             return False
-
-    def _pwm_loop(self):
-        """Background thread that toggles GPIO for PWM."""
-        while self._running:
-            # Calculate high time in microseconds
-            high_us = max(int(self._period_us * self._duty_percent / 100.0), 5)
-            low_us = max(self._period_us - high_us, 5)
-
-            try:
-                # Set HIGH
-                with open(f"{GPIO_PATH}/value", "w") as f:
-                    f.write("1")
-                time.sleep(high_us / 1_000_000.0)
-                # Set LOW
-                with open(f"{GPIO_PATH}/value", "w") as f:
-                    f.write("0")
-                time.sleep(low_us / 1_000_000.0)
-            except Exception:
-                break
 
     def set_duty_cycle(self, duty: float) -> bool:
         """Set the fan duty cycle percentage (0-100)."""
-        if not self._running:
+        if not self._exported:
             raise ActuatorError("PWM not initialized")
 
         duty = float(duty)
@@ -131,6 +106,15 @@ class SoftwarePWM:
         # Enforce minimum speed if fan should run
         if duty > 0 and duty < MIN_DUTY:
             duty = MIN_DUTY
+
+        # Convert percentage to nanoseconds
+        duty_ns = int(self._period_ns * duty / 100.0)
+        pwm_path = f"{self._chip_path}/pwm{self._channel}"
+        try:
+            with open(f"{pwm_path}/duty_cycle", "w") as f:
+                f.write(str(duty_ns))
+        except Exception as e:
+            raise ActuatorError(f"Failed to set duty cycle: {e}")
 
         self._duty_percent = duty
         return True
@@ -145,21 +129,18 @@ class SoftwarePWM:
         return self.set_duty_cycle(0.0)
 
     def close(self):
-        """Stop PWM and release GPIO."""
-        self._running = False
-        if self._thread:
-            self._thread.join(timeout=1.0)
-        # Ensure GPIO is low
-        try:
-            with open(f"{GPIO_PATH}/value", "w") as f:
-                f.write("0")
-            _unexport_gpio(self._pin)
-        except Exception:
-            pass
+        """Disable PWM and optionally unexport."""
+        if self._exported:
+            pwm_path = f"{self._chip_path}/pwm{self._channel}"
+            try:
+                with open(f"{pwm_path}/enable", "w") as f:
+                    f.write("0")
+            except Exception:
+                pass
 
 
 class PwmFan:
-    """Controls a 12V cooling fan via software PWM on GPIO18."""
+    """Controls a 12V cooling fan via hardware PWM on GPIO18."""
 
     def __init__(self, frequency_hz: int = PWM_FREQ_HZ,
                  min_duty: float = MIN_DUTY,
@@ -167,8 +148,8 @@ class PwmFan:
         self._frequency_hz = frequency_hz
         self._min_duty = min_duty
         self._max_duty = max_duty
-        self._pwm = SoftwarePWM(
-            pin=GPIO_PIN,
+        self._pwm = HardwarePWM(
+            channel=PWM_CHANNEL,
             frequency_hz=frequency_hz,
         )
         self._duty_cycle = 0.0
@@ -183,7 +164,7 @@ class PwmFan:
         return self._duty_cycle > 0
 
     def initialize(self) -> bool:
-        """Initialize the software PWM."""
+        """Initialize the hardware PWM."""
         try:
             ok = self._pwm.initialize()
             if ok:
@@ -191,7 +172,8 @@ class PwmFan:
                 logger.info(
                     f"Fan initialized: GPIO{GPIO_PIN}, "
                     f"freq={self._frequency_hz}Hz, "
-                    f"min={self._min_duty}%, max={self._max_duty}%, mode=software"
+                    f"min={self._min_duty}%, max={self._max_duty}%, "
+                    f"mode=hardware"
                 )
             return ok
         except ActuatorError as e:
@@ -239,5 +221,5 @@ class PwmFan:
     def __repr__(self) -> str:
         return (
             f"PwmFan(pin={GPIO_PIN}, duty={self._duty_cycle}%, "
-            f"mode=software)"
+            f"mode=hardware)"
         )
