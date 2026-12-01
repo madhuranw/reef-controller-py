@@ -261,14 +261,30 @@ class TemperatureController:
         """
         with self._lock:
             effective_target = target_temp if target_temp is not None else self._target_temp
+            effective_max = max_temp if max_temp is not None else self._max_temp
+
+            # Validate min_temp against target
             if min_temp is not None and min_temp >= effective_target:
                 raise TemperatureControllerError(
                     "min_temp must be less than target_temp"
                 )
-            effective_max = max_temp if max_temp is not None else self._max_temp
+
+            # Validate target_temp against max
             if target_temp is not None and target_temp >= effective_max:
                 raise TemperatureControllerError(
                     "target_temp must be less than max_temp"
+                )
+
+            # Validate existing target against new max
+            if max_temp is not None and effective_target >= max_temp:
+                raise TemperatureControllerError(
+                    "target_temp must be less than max_temp"
+                )
+
+            # Validate existing min against new target
+            if target_temp is not None and self._min_temp >= target_temp:
+                raise TemperatureControllerError(
+                    "min_temp must be less than target_temp"
                 )
             if min_speed is not None:
                 if min_speed < 0 or min_speed > 100:
