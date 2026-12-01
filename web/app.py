@@ -8,6 +8,8 @@ from fastapi import FastAPI, Body
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from controllers.temperature import TemperatureControllerError
+
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Reef Controller", version="0.1.0")
@@ -255,3 +257,34 @@ async def toggle_temperature_manual():
 async def get_fan_duty():
     """Get current fan duty cycle (GET request for dashboard polling)."""
     return _get_fan_state()
+
+
+@app.get("/api/control/temperature/thresholds")
+async def get_thresholds():
+    """Get current temperature control thresholds."""
+    tc = _controller_state.get("temp_controller")
+    if tc is None:
+        return JSONResponse(status_code=503, content={"error": "Temp controller not initialized"})
+    return tc.get_thresholds()
+
+
+@app.post("/api/control/temperature/thresholds")
+async def update_thresholds(body: dict = Body(default=None)):
+    """Update temperature control thresholds at runtime."""
+    tc = _controller_state.get("temp_controller")
+    if tc is None:
+        return JSONResponse(status_code=503, content={"error": "Temp controller not initialized"})
+    try:
+        result = tc.update_thresholds(
+            min_temp=body.get("min_temp") if body else None,
+            target_temp=body.get("target_temp") if body else None,
+            max_temp=body.get("max_temp") if body else None,
+            min_speed=body.get("min_speed") if body else None,
+            max_speed=body.get("max_speed") if body else None,
+        )
+        return result
+    except TemperatureControllerError as e:
+        return JSONResponse(status_code=400, content={"error": str(e)})
+    except Exception as e:
+        logger.error(f"Threshold update failed: {e}")
+        return JSONResponse(status_code=500, content={"error": str(e)})

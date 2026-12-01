@@ -134,9 +134,9 @@ def main():
             temp_controller = TemperatureController(
                 fan=actuators["fan"],
                 temp_sensor=temp_sensor,
-                min_temp=control_conf.get("min_temp", temp_conf.get("min_temp", 23.0)),
-                target_temp=control_conf.get("target_temp", temp_conf.get("target_temp", 27.0)),
-                max_temp=control_conf.get("max_temp", temp_conf.get("max_temp", 30.0)),
+                min_temp=control_conf.get("min_temp", 23.0),
+                target_temp=control_conf.get("target_temp", 27.0),
+                max_temp=control_conf.get("max_temp", 30.0),
                 min_speed=fan_conf.get("min_speed", 20),
                 max_speed=fan_conf.get("max_speed", 100),
                 interval=control_conf.get("interval_seconds", 10),

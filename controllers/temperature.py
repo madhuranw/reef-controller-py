@@ -245,6 +245,59 @@ class TemperatureController:
 
         return float(self._max_speed)
 
+    def update_thresholds(self, min_temp=None, target_temp=None, max_temp=None,
+                          min_speed=None, max_speed=None) -> dict:
+        """Update temperature thresholds at runtime.
+
+        Args:
+            min_temp: New fan-off temperature.
+            target_temp: New min-speed temperature.
+            max_temp: New full-speed temperature.
+            min_speed: New minimum duty cycle (%).
+            max_speed: New maximum duty cycle (%).
+
+        Returns:
+            Dict with current thresholds after update.
+        """
+        with self._lock:
+            if min_temp is not None:
+                if min_temp >= target_temp if target_temp is not None else self._target_temp:
+                    raise TemperatureControllerError(
+                        "min_temp must be less than target_temp"
+                    )
+                self._min_temp = min_temp
+            if target_temp is not None:
+                if max_temp is not None and target_temp >= max_temp:
+                    raise TemperatureControllerError(
+                        "target_temp must be less than max_temp"
+                    )
+                self._target_temp = target_temp
+            if max_temp is not None:
+                self._max_temp = max_temp
+            if min_speed is not None:
+                if min_speed < 0 or min_speed > 100:
+                    raise TemperatureControllerError("min_speed must be 0-100")
+                self._min_speed = min_speed
+            if max_speed is not None:
+                if max_speed < 0 or max_speed > 100:
+                    raise TemperatureControllerError("max_speed must be 0-100")
+                self._max_speed = max_speed
+            logger.info(
+                f"Thresholds updated: {self._min_temp}-{self._target_temp}-{self._max_temp}°C, "
+                f"fan={self._min_speed}-{self._max_speed}%"
+            )
+            return self.get_thresholds()
+
+    def get_thresholds(self) -> dict:
+        """Return current temperature thresholds."""
+        return {
+            "min_temp": self._min_temp,
+            "target_temp": self._target_temp,
+            "max_temp": self._max_temp,
+            "min_speed": self._min_speed,
+            "max_speed": self._max_speed,
+        }
+
     def __repr__(self) -> str:
         return (
             f"TempController(temp={self._last_temp}°C, duty={self._last_duty}%, "

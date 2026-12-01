@@ -45,6 +45,28 @@
         .btn-danger:hover { background: #d32f2f; }
         .btn-ghost { background: #2a4a7f; color: #90caf9; }
         .btn-ghost:hover { background: #3a5a8f; }
+        .btn-save { background: #4caf50; color: white; }
+        .btn-save:hover { background: #388e3c; }
+        .threshold-card { grid-column: 1 / -1; }
+        .threshold-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 12px; }
+        .threshold-input { display: flex; flex-direction: column; gap: 4px; }
+        .threshold-input label { font-size: 0.75rem; color: #90a4ae; text-transform: uppercase; letter-spacing: 0.5px; }
+        .threshold-input input {
+            background: #0d1b36; border: 1px solid #2a4a7f; border-radius: 6px;
+            padding: 8px 10px; color: #4fc3f7; font-size: 1rem; width: 100%;
+            text-align: center; outline: none;
+        }
+        .threshold-input input:focus { border-color: #4fc3f7; box-shadow: 0 0 0 2px rgba(79,195,247,0.2); }
+        .threshold-input .unit { font-size: 0.7rem; color: #607d8b; text-align: center; }
+        .save-row { display: flex; justify-content: flex-end; margin-top: 12px; gap: 8px; }
+        .toast {
+            position: fixed; top: 20px; right: 20px; padding: 12px 20px; border-radius: 8px;
+            color: white; font-size: 0.85rem; font-weight: 600; z-index: 1000;
+            opacity: 0; transform: translateY(-10px); transition: all 0.3s;
+        }
+        .toast.show { opacity: 1; transform: translateY(0); }
+        .toast.success { background: #2e7d32; }
+        .toast.error { background: #c62828; }
         .mode-toggle { display: flex; align-items: center; gap: 10px; margin: 12px 0; padding: 10px 14px; background: #0d1b36; border-radius: 8px; }
         .mode-toggle .mode-label { font-size: 0.85rem; font-weight: 600; }
         .mode-toggle .mode-label.auto { color: #4fc3f7; }
@@ -103,7 +125,43 @@
                 <div class="label" style="margin-top:8px">Version: 0.1.0</div>
             </div>
         </div>
+        <div class="grid">
+            <div class="card threshold-card">
+                <h2>⚙️ Temperature Control Settings</h2>
+                <div class="threshold-grid">
+                    <div class="threshold-input">
+                        <label>Fan OFF below</label>
+                        <input type="number" id="set-min-temp" step="0.5" min="15" max="35" value="23.0">
+                        <span class="unit">°C</span>
+                    </div>
+                    <div class="threshold-input">
+                        <label>Fan MIN SPEED at</label>
+                        <input type="number" id="set-target-temp" step="0.5" min="15" max="35" value="27.0">
+                        <span class="unit">°C</span>
+                    </div>
+                    <div class="threshold-input">
+                        <label>Fan FULL SPEED at</label>
+                        <input type="number" id="set-max-temp" step="0.5" min="15" max="40" value="30.0">
+                        <span class="unit">°C</span>
+                    </div>
+                    <div class="threshold-input">
+                        <label>Min Speed</label>
+                        <input type="number" id="set-min-speed" step="5" min="0" max="100" value="20">
+                        <span class="unit">% duty</span>
+                    </div>
+                    <div class="threshold-input">
+                        <label>Max Speed</label>
+                        <input type="number" id="set-max-speed" step="5" min="0" max="100" value="100">
+                        <span class="unit">% duty</span>
+                    </div>
+                </div>
+                <div class="save-row">
+                    <button class="btn btn-save" onclick="saveThresholds()">💾 Save Settings</button>
+                </div>
+            </div>
+        </div>
     </div>
+    <div id="toast" class="toast"></div>
     <button id="refresh-btn" onclick="refreshData()">Refresh</button>
     <script>
         const API = window.location.origin;
@@ -200,10 +258,57 @@
             }
         }
 
+        async function loadThresholds() {
+            try {
+                const resp = await fetch(API + "/api/control/temperature/thresholds");
+                if (resp.ok) {
+                    const t = await resp.json();
+                    document.getElementById("set-min-temp").value = t.min_temp;
+                    document.getElementById("set-target-temp").value = t.target_temp;
+                    document.getElementById("set-max-temp").value = t.max_temp;
+                    document.getElementById("set-min-speed").value = t.min_speed;
+                    document.getElementById("set-max-speed").value = t.max_speed;
+                }
+            } catch (e) { console.error("Load thresholds failed:", e); }
+        }
+
+        async function saveThresholds() {
+            const body = {
+                min_temp: parseFloat(document.getElementById("set-min-temp").value),
+                target_temp: parseFloat(document.getElementById("set-target-temp").value),
+                max_temp: parseFloat(document.getElementById("set-max-temp").value),
+                min_speed: parseInt(document.getElementById("set-min-speed").value),
+                max_speed: parseInt(document.getElementById("set-max-speed").value),
+            };
+            try {
+                const resp = await fetch(API + "/api/control/temperature/thresholds", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(body),
+                });
+                if (resp.ok) {
+                    showToast("Settings saved!", "success");
+                } else {
+                    const err = await resp.json();
+                    showToast("Error: " + (err.detail || err.error || "Failed to save"), "error");
+                }
+            } catch (e) {
+                showToast("Network error", "error");
+            }
+        }
+
+        function showToast(msg, type) {
+            const toast = document.getElementById("toast");
+            toast.textContent = msg;
+            toast.className = "toast " + type + " show";
+            setTimeout(() => { toast.className = "toast"; }, 3000);
+        }
+
         document.getElementById("fan-slider").addEventListener("input", function() {
             if (manualMode) { setFanDuty(parseInt(this.value)); }
         });
         setInterval(refreshData, 5000);
+        loadThresholds();
         refreshData();
     </script>
 </body>

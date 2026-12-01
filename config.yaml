@@ -61,6 +61,14 @@ dashboard:
   port: 8080
   refresh_seconds: 5
 
+temperature_control:
+  min_temp: 23.0      # Fan OFF below this
+  target_temp: 27.0   # Fan at min speed at this temp
+  max_temp: 30.0      # Fan at full speed at/above this
+  min_speed: 20       # Min duty cycle (%) when cooling
+  max_speed: 100      # Max duty cycle (%)
+  interval_seconds: 10
+
 logging:
   level: "INFO"
   database: "data/reef.db"
