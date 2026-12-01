@@ -260,20 +260,16 @@ class TemperatureController:
             Dict with current thresholds after update.
         """
         with self._lock:
-            if min_temp is not None:
-                if min_temp >= target_temp if target_temp is not None else self._target_temp:
-                    raise TemperatureControllerError(
-                        "min_temp must be less than target_temp"
-                    )
-                self._min_temp = min_temp
-            if target_temp is not None:
-                if max_temp is not None and target_temp >= max_temp:
-                    raise TemperatureControllerError(
-                        "target_temp must be less than max_temp"
-                    )
-                self._target_temp = target_temp
-            if max_temp is not None:
-                self._max_temp = max_temp
+            effective_target = target_temp if target_temp is not None else self._target_temp
+            if min_temp is not None and min_temp >= effective_target:
+                raise TemperatureControllerError(
+                    "min_temp must be less than target_temp"
+                )
+            effective_max = max_temp if max_temp is not None else self._max_temp
+            if target_temp is not None and target_temp >= effective_max:
+                raise TemperatureControllerError(
+                    "target_temp must be less than max_temp"
+                )
             if min_speed is not None:
                 if min_speed < 0 or min_speed > 100:
                     raise TemperatureControllerError("min_speed must be 0-100")
@@ -282,6 +278,14 @@ class TemperatureController:
                 if max_speed < 0 or max_speed > 100:
                     raise TemperatureControllerError("max_speed must be 0-100")
                 self._max_speed = max_speed
+
+            # Apply validated values
+            if min_temp is not None:
+                self._min_temp = min_temp
+            if target_temp is not None:
+                self._target_temp = target_temp
+            if max_temp is not None:
+                self._max_temp = max_temp
             logger.info(
                 f"Thresholds updated: {self._min_temp}-{self._target_temp}-{self._max_temp}°C, "
                 f"fan={self._min_speed}-{self._max_speed}%"
